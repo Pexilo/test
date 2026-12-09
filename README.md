@@ -1,72 +1,74 @@
-Le plus simple : un fichier de test qui viole volontairement une règle par ligne. Je l'ai fait tourner avec ta config, et il doit sortir **15 erreurs**.
+Config loads fine. Sending the updated file.
 
-**1.** Crée `src/app/lint-check.ts` (ce chemin n'est pas dans les `ignorePatterns`) :
+Oui pour vérifier le contenu des templates HTML, mais d'une façon détournée : OXLint n'ouvre jamais les `.html` lui-même. Le plugin communautaire `oxlint-plugin-angular-template` contourne ça. Je l'ai testé avec Angular/angular-eslint 22.8.0 et ta config, et ça fonctionne : les erreurs des `.html` remontent bien.
 
-```ts
-import { Component, OnInit } from '@angular/core'
-import { HttpClient } from '@angular/common/http'
+**Comment ça marche.** Pour chaque `@Component`, le plugin lit le `template` inline ou le fichier `templateUrl`. Il le passe aux règles `@angular-eslint/template/*`, puis affiche l'erreur **dans le `.ts`**, sur la ligne `templateUrl`, avec la position dans le HTML entre parenthèses. Dans l'IDE, le soulignement apparaît donc dans le composant, pas dans le `.html`.
 
-// --- Règles Angular ---
-@Component({ selector: 'app-lint-check', template: '', standalone: false })
-export class LintCheck implements OnInit {
-  constructor(private http: HttpClient) {}
-  ngOnInit() {}
-}
-
-// --- Règles TS / JS de l'entreprise ---
-export function lintCheck(value: any, list: number[]) {
-  var old = 1
-  let neverReassigned = 2
-  const unused = 3
-  if (value == NaN) {
-  }
-  if (typeof value === 'strnig') {
-    debugger
-  }
-  const obj = { a: 1, a: 2 }
-  try {
-    JSON.parse(value)
-  } catch (e) {
-    throw e
-  }
-  const re = /a   b/
-  return [old, neverReassigned, obj, re, list]
-}
-```
-
-**2.** Lance :
+## Installation
 
 ```sh
-npx oxlint src/app/lint-check.ts
+npm i -D oxlint-plugin-angular-template @angular-eslint/eslint-plugin-template @angular-eslint/template-parser
 ```
 
-**3.** Tu dois obtenir ces 15 erreurs :
+Le nouveau `oxlint.config.ts` ajoute le plugin et active les presets officiels `templateRecommended` et `templateAccessibility`, plus deux règles :
+- `button-has-type` ;
+- `cyclomatic-complexity` (max 5) : c'est elle qui détecte les `@if` / `@for` imbriqués. `conditional-complexity`, elle, mesure la complexité d'une seule condition (`a && b || c`), pas l'imbrication.
 
-| Ligne | Règle | Règle Biome d'origine |
-|---|---|---|
-| 5 | `angular/prefer-standalone` | (Angular) |
-| 7 | `angular/prefer-inject` | (Angular) |
-| 8 | `angular/no-empty-lifecycle-method` | (Angular) |
-| 8 | `no-empty-function` | noEmptyBlockStatements |
-| 12 | `typescript/no-explicit-any` | noExplicitAny |
-| 13 | `no-var` | noVar |
-| 14 | `prefer-const` | useConst |
-| 15 | `no-unused-vars` | noUnusedVariables |
-| 16 | `use-isnan` | useIsNan |
-| 16 | `no-empty` | noEmptyBlockStatements |
-| 18 | `valid-typeof` | useValidTypeof |
-| 19 | `no-debugger` | noDebugger |
-| 21 | `no-dupe-keys` | noDuplicateObjectKeys |
-| 24 | `no-useless-catch` | noUselessCatch |
-| 27 | `no-regex-spaces` | noAdjacentSpacesInRegex |
+## Test
 
-L'IDE souligne `{ a: 1, a: 2 }` et `'strnig'` avant même qu'OXLint tourne : ce sont des erreurs de compilation TypeScript. Ça ne gêne pas le test.
+`src/app/tpl/tpl-check.html` :
 
-**Comment lire le résultat :**
-- **Les 15 erreurs sont là** : la config fonctionne, règles Angular comprises.
-- **Seules les règles Angular manquent** : le JS plugin n'est pas chargé. Vérifie que `angular-eslint` et `@angular-eslint/eslint-plugin` sont bien installés.
-- **Erreur au chargement de la config** : il reste probablement un `.oxlintrc.json` à côté de `oxlint.config.ts`.
+```html
+<div *ngIf="show">
+  <button (click)="go()">Go</button>
+  <input ([ngModel])="name" />
+  <img src="a.png" />
+</div>
+@if (a) {
+  @if (b) {
+    @for (x of list; track x) {
+      <span>{{ x }}</span>
+    }
+  }
+}
+```
 
-**4.** Ouvre ensuite le fichier dans l'IDE : tu dois voir les mêmes soulignements. Si la CLI trouve les 15 erreurs mais pas l'IDE, le problème vient du plugin Oxc de l'IDE, pas de ta config.
+`src/app/tpl/tpl-check.ts` :
 
-Supprime `lint-check.ts` une fois le test terminé.
+```ts
+import { Component } from '@angular/core'
+
+@Component({ selector: 'app-tpl-check', templateUrl: './tpl-check.html' })
+export class TplCheck {
+  show = true
+  a = true
+  b = true
+  name = ''
+  list = [1, 2]
+  go() {
+    return 1
+  }
+}
+```
+
+```sh
+npx oxlint src/app/tpl/
+```
+
+Résultat attendu :
+
+```
+tpl-check.ts:3:54: error @angular-eslint/template(alt-text) ... (./tpl-check.html:4:3)
+tpl-check.ts:3:54: error @angular-eslint/template(banana-in-box) ... (./tpl-check.html:3:10)
+tpl-check.ts:3:54: error @angular-eslint/template(button-has-type) ... (./tpl-check.html:2:3)
+tpl-check.ts:3:54: error @angular-eslint/template(prefer-control-flow) ... (./tpl-check.html:1:7)
+```
+
+Pour voir l'imbrication remonter, mets temporairement `maxComplexity: 2` : tu auras `cyclomatic-complexity` sur les lignes 7 et 8 du HTML.
+
+## Limites à connaître
+
+- **Pas d'autofix** pour les fichiers `templateUrl`, seulement pour les templates inline.
+- **Pas d'erreur dans le `.html` lui-même** : il faut regarder dans le `.ts` du composant.
+- **Plus lent que le reste** : le plugin fait tourner ESLint et le parser Angular en coulisses, donc il ralentit le lint des composants.
+- **Projet très jeune** (v0.1.2, maintenu par une seule personne). Pour un projet d'entreprise, je le testerais sur une branche avant de l'imposer à toute l'équipe.
