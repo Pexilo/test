@@ -1,1 +1,16 @@
-# test
+"no-regex-spaces": "error",
+"angular/component-class-suffix": "error",
+"angular/directive-class-suffix": "error",
+"angular/component-selector": ["error", { "type": "element", "prefix": "app", "style": "kebab-case" }],
+"angular/directive-selector": ["error", { "type": "attribute", "prefix": "app", "style": "camelCase" }],
+"angular/contextual-lifecycle": "error",
+"angular/no-empty-lifecycle-method": "error",
+"angular/no-input-rename": "error",
+"angular/no-output-native": "error",
+"angular/no-output-on-prefix": "error",
+"angular/no-output-rename": "error",
+"angular/prefer-inject": "error",
+"angular/prefer-standalone": "error",
+"angular/prefer-on-push-component-change-detection": "error",
+"angular/use-lifecycle-interface": "error",
+"angular/use-pipe-transform-interface": "error"
